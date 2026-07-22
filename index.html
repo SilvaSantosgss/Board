@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Whiteboard · Firebase</title>
+<!-- Firebase (compat) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --text:#2C2C2B; --text-2:#7D7A75; --canvas:#FFFFFF;
+    --soft:#F9F8F7; --surface:#F0EFED; --border:#E6E5E3;
+    --blue:#2783DE; --blue-soft:#E5F2FC;
+    --green:#46A171; --red:#E56458; --orange:#D5803B;
+    --radius:10px;
+    --shadow:0 1px 2px rgba(0,0,0,.05), 0 4px 12px rgba(0,0,0,.04);
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{margin:0;font-family:var(--font);color:var(--text);background:var(--soft);
+    font-size:16px;line-height:1.5;overflow:hidden}
+  button{font-family:inherit;cursor:pointer}
+  input,textarea{font-family:inherit;font-size:15px}
+  .hidden{display:none !important}
+
+  /* ---------- Centered card screens ---------- */
+  .screen-center{position:fixed;inset:0;display:flex;align-items:center;
+    justify-content:center;padding:24px;overflow:auto}
+  .card{width:100%;max-width:420px;background:var(--canvas);border:1px solid var(--border);
+    border-radius:16px;box-shadow:var(--shadow);padding:32px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+  .brand .dot{width:30px;height:30px;border-radius:8px;
+    background:linear-gradient(135deg,var(--blue),#5E9FE8);
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px}
+  .brand h1{font-size:18px;margin:0;font-weight:650;letter-spacing:-.01em}
+  h2{font-size:22px;margin:0 0 6px;font-weight:650;letter-spacing:-.02em}
+  .sub{color:var(--text-2);font-size:14px;margin:0 0 24px}
+  label{display:block;font-size:13px;font-weight:600;color:var(--text-2);margin:16px 0 6px}
+  .field{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:var(--radius);
+    background:var(--soft);color:var(--text);outline:none;transition:.15s}
+  .field:focus{border-color:var(--blue);background:#fff;box-shadow:0 0 0 3px var(--blue-soft)}
+  textarea.field{min-height:130px;resize:vertical;font-family:Menlo,Consolas,monospace;font-size:12.5px;line-height:1.45}
+  .btn{width:100%;padding:12px;border:none;border-radius:var(--radius);background:var(--blue);
+    color:#fff;font-weight:600;font-size:15px;transition:.15s;margin-top:20px}
+  .btn:hover{filter:brightness(.96)}
+  .btn.secondary{background:var(--surface);color:var(--text);margin-top:10px}
+  .btn.ghost{background:transparent;color:var(--text-2);margin-top:8px;font-weight:500;font-size:13px}
+  .toggle-line{margin-top:18px;font-size:14px;color:var(--text-2);text-align:center}
+  .toggle-line a{color:var(--blue);font-weight:600;text-decoration:none;cursor:pointer}
+  .msg{margin-top:14px;font-size:13px;padding:10px 12px;border-radius:8px;display:none}
+  .msg.err{display:block;background:var(--red);background:#FCE9E7;color:#a63428;border:1px solid #f3c6c1}
+  .msg.ok{display:block;background:#E8F1EC;color:#2f6b4b;border:1px solid #c6e0d0}
+  .hint{font-size:12px;color:var(--text-2);margin-top:8px;line-height:1.45}
+  .hint a{color:var(--blue)}
+
+  /* ---------- Projects ---------- */
+  #projectsScreen{position:fixed;inset:0;overflow:auto;background:var(--soft)}
+  .topbar{position:sticky;top:0;background:rgba(249,248,247,.85);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;
+    padding:14px 24px;z-index:5}
+  .topbar .who{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-2)}
+  .avatar{width:30px;height:30px;border-radius:50%;background:var(--surface);
+    display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--text);font-size:13px}
+  .link-btn{background:none;border:none;color:var(--text-2);font-size:13px;font-weight:600;padding:6px 8px;border-radius:6px}
+  .link-btn:hover{background:var(--surface);color:var(--text)}
+  .wrap{max-width:1040px;margin:0 auto;padding:40px 24px 80px}
+  .proj-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
+  .proj-head h2{font-size:28px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+  .proj-card{background:var(--canvas);border:1px solid var(--border);border-radius:14px;
+    overflow:hidden;cursor:pointer;transition:.15s;display:flex;flex-direction:column}
+  .proj-card:hover{border-color:#d5d3d0;box-shadow:var(--shadow);transform:translateY(-2px)}
+  .proj-thumb{height:120px;background:
+     radial-gradient(circle at 1px 1px,#e3e2e0 1px,transparent 0) 0 0/18px 18px, #fff;
+    position:relative}
+  .proj-thumb .tag{position:absolute;top:10px;left:10px;width:26px;height:26px;border-radius:7px;
+    background:var(--blue-soft);display:flex;align-items:center;justify-content:center;font-size:14px}
+  .proj-body{padding:14px 16px}
+  .proj-body .name{font-weight:600;font-size:15px;margin:0 0 3px;letter-spacing:-.01em}
+  .proj-body .meta{font-size:12px;color:var(--text-2)}
+  .proj-card.new{border-style:dashed;align-items:center;justify-content:center;
+    min-height:186px;color:var(--text-2);gap:8px;font-weight:600;font-size:14px}
+  .proj-card.new:hover{color:var(--blue);border-color:var(--blue)}
+  .proj-card.new .plus{font-size:26px;width:44px;height:44px;border-radius:50%;
+    background:var(--surface);display:flex;align-items:center;justify-content:center}
+  .empty{text-align:center;color:var(--text-2);padding:60px 0;font-size:14px}
+  .card-actions{display:flex;gap:6px;padding:0 16px 14px}
+  .mini{font-size:12px;padding:5px 9px;border-radius:7px;border:1px solid var(--border);
+    background:var(--soft);color:var(--text-2);font-weight:600}
+  .mini:hover{background:var(--surface);color:var(--text)}
+  .mini.danger:hover{color:var(--red);border-color:#f3c6c1}
+
+  /* ---------- Board ---------- */
+  #boardScreen{position:fixed;inset:0;background:var(--canvas)}
+  #board{position:absolute;inset:0;touch-action:none;display:block}
+  .board-top{position:absolute;top:14px;left:14px;right:14px;display:flex;
+    align-items:center;justify-content:space-between;gap:12px;pointer-events:none;z-index:6}
+  .board-top > *{pointer-events:auto}
+  .pill{background:rgba(255,255,255,.9);backdrop-filter:blur(8px);border:1px solid var(--border);
+    border-radius:12px;box-shadow:var(--shadow);display:flex;align-items:center;gap:6px;padding:6px}
+  .pill .title{padding:4px 10px;font-weight:600;font-size:14px;letter-spacing:-.01em;max-width:200px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .icon-btn{width:38px;height:38px;border:none;background:transparent;border-radius:9px;
+    display:flex;align-items:center;justify-content:center;color:var(--text);font-size:17px;transition:.12s}
+  .icon-btn:hover{background:var(--surface)}
+  .icon-btn.active{background:var(--blue-soft);color:var(--blue)}
+  .icon-btn svg{width:20px;height:20px}
+  .sep{width:1px;height:26px;background:var(--border);margin:0 2px}
+  .sync-dot{width:8px;height:8px;border-radius:50%;background:var(--text-2);margin:0 6px 0 2px;transition:.3s}
+  .sync-dot.on{background:var(--green);box-shadow:0 0 0 3px #E8F1EC}
+  .sync-dot.off{background:var(--red)}
+
+  /* Floating toolbar bottom */
+  .toolbar{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:6}
+  .swatches{display:flex;align-items:center;gap:4px;padding-left:4px}
+  .swatch{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--border);
+    cursor:pointer;transition:.12s}
+  .swatch.active{transform:scale(1.15);box-shadow:0 0 0 2px var(--blue)}
+  .size-wrap{display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--text-2);font-size:12px}
+  input[type=range]{width:80px;accent-color:var(--blue)}
+
+  @media (max-width:520px){
+    .card{padding:24px}
+    .toolbar{left:8px;right:8px;transform:none;bottom:12px}
+    .toolbar .pill{flex-wrap:wrap;justify-content:center}
+    .size-wrap{display:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ CONFIG SCREEN ============ -->
+<div id="configScreen" class="screen-center">
+  <div class="card">
+    <div class="brand"><div class="dot">W</div><h1>Whiteboard</h1></div>
+    <h2>Conectar ao Firebase</h2>
+    <p class="sub">Cole a configuração do seu projeto Firebase para sincronizar tudo em tempo real.</p>
+    <label for="cfgInput">Firebase config</label>
+    <textarea id="cfgInput" class="field" placeholder='{
+  "apiKey": "...",
+  "authDomain": "...firebaseapp.com",
+  "databaseURL": "https://....firebasedatabase.app",
+  "projectId": "...",
+  "appId": "..."
+}'></textarea>
+    <div class="hint">No <a href="https://console.firebase.google.com" target="_blank" rel="noopener">console do Firebase</a>: crie um projeto → ative <b>Authentication</b> (E-mail/Senha e Anônimo) e <b>Realtime Database</b> → copie o objeto <code>firebaseConfig</code>. Precisa conter <code>databaseURL</code>.</div>
+    <div id="cfgMsg" class="msg"></div>
+    <button id="cfgSave" class="btn">Conectar</button>
+  </div>
+</div>
+
+<!-- ============ AUTH SCREEN ============ -->
+<div id="authScreen" class="screen-center hidden">
+  <div class="card">
+    <div class="brand"><div class="dot">W</div><h1>Whiteboard</h1></div>
+    <h2 id="authTitle">Entrar</h2>
+    <p class="sub" id="authSub">Acesse seus quadros sincronizados.</p>
+    <label for="email">E-mail</label>
+    <input id="email" class="field" type="email" autocomplete="email" placeholder="voce@exemplo.com" />
+    <label for="password">Senha</label>
+    <input id="password" class="field" type="password" autocomplete="current-password" placeholder="••••••••" />
+    <div id="authMsg" class="msg"></div>
+    <button id="authPrimary" class="btn">Entrar</button>
+    <button id="authAnon" class="btn secondary">Continuar como convidado</button>
+    <div class="toggle-line" id="authToggle">Não tem conta? <a id="toggleLink">Criar conta</a></div>
+    <button id="resetCfg" class="btn ghost">Trocar projeto Firebase</button>
+  </div>
+</div>
+
+<!-- ============ PROJECTS SCREEN ============ -->
+<div id="projectsScreen" class="hidden">
+  <div class="topbar">
+    <div class="brand" style="margin:0"><div class="dot">W</div><h1>Whiteboard</h1></div>
+    <div class="who">
+      <span id="userEmail"></span>
+      <div class="avatar" id="userAvatar">?</div>
+      <button class="link-btn" id="logoutBtn">Sair</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="proj-head">
+      <div>
+        <h2>Seus quadros</h2>
+        <p class="sub" style="margin:4px 0 0">Crie um whiteboard para cada ocasião.</p>
+      </div>
+    </div>
+    <div class="grid" id="projGrid">
+      <div class="proj-card new" id="newProjBtn">
+        <div class="plus">+</div>
+        <div>Novo quadro</div>
+      </div>
+    </div>
+    <div class="empty hidden" id="projEmpty">Nenhum quadro ainda — crie o primeiro acima.</div>
+  </div>
+</div>
+
+<!-- ============ BOARD SCREEN ============ -->
+<div id="boardScreen" class="hidden">
+  <canvas id="board"></canvas>
+
+  <div class="board-top">
+    <div class="pill">
+      <button class="icon-btn" id="backBtn" title="Voltar">←</button>
+      <span class="title" id="boardTitle">Quadro</span>
+      <span class="sync-dot" id="syncDot" title="Status de sincronização"></span>
+    </div>
+    <div class="pill">
+      <button class="icon-btn" id="zoomOut" title="Diminuir zoom">−</button>
+      <span class="title" id="zoomLabel" style="width:54px;padding:4px 4px;text-align:center">100%</span>
+      <button class="icon-btn" id="zoomIn" title="Aumentar zoom">+</button>
+      <div class="sep"></div>
+      <button class="icon-btn" id="exportBtn" title="Exportar PNG">⤓</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="pill">
+      <button class="icon-btn active" data-tool="pen" title="Caneta">✎</button>
+      <button class="icon-btn" data-tool="select" title="Selecionar / mover">⛶</button>
+      <button class="icon-btn" data-tool="rect" title="Retângulo">□</button>
+      <button class="icon-btn" data-tool="ellipse" title="Círculo">○</button>
+      <button class="icon-btn" data-tool="note" title="Nota">▤</button>
+      <button class="icon-btn" data-tool="text" title="Texto">T</button>
+      <button class="icon-btn" data-tool="eraser" title="Apagar (clique no item)">⌫</button>
+      <button class="icon-btn" data-tool="hand" title="Mover tela">✋</button>
+      <div class="sep"></div>
+      <div class="swatches" id="swatches"></div>
+      <div class="sep"></div>
+      <div class="size-wrap"><input type="range" id="sizeRange" min="1" max="24" value="3" /></div>
+      <div class="sep"></div>
+      <button class="icon-btn" id="undoBtn" title="Desfazer">↶</button>
+      <button class="icon-btn" id="clearBtn" title="Limpar quadro">🗑</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $=function(s){return document.querySelector(s)};
+  var CFG_KEY="wb_firebase_config_v1";
+
+  /* ---------- Screen switching ---------- */
+  var screens={config:$("#configScreen"),auth:$("#authScreen"),projects:$("#projectsScreen"),board:$("#boardScreen")};
+  function show(name){for(var k in screens){screens[k].classList.toggle("hidden",k!==name);}}
+
+  function msg(el,text,type){el.textContent=text;el.className="msg "+(type||"err");if(!text)el.className="msg";}
+
+  /* ---------- Firebase state ---------- */
+  var app=null,auth=null,db=null,user=null;
+
+  function firebaseReady(){return typeof firebase!=="undefined"&&firebase&&firebase.initializeApp;}
+
+  function initFirebase(cfg){
+    if(!firebaseReady()){
+      msg($("#cfgMsg"),"Não foi possível carregar o Firebase. Verifique sua conexão com a internet e recarregue.","err");
+      return false;
+    }
+    try{
+      if(app){return true;}
+      app=firebase.initializeApp(cfg);
+      auth=firebase.auth();
+      db=firebase.database();
+      auth.onAuthStateChanged(onAuth);
+      return true;
+    }catch(e){
+      msg($("#cfgMsg"),"Config inválida: "+e.message,"err");
+      app=null;auth=null;db=null;
+      return false;
+    }
+  }
+
+  /* ---------- Config screen ---------- */
+  $("#cfgSave").addEventListener("click",function(){
+    var raw=$("#cfgInput").value.trim();
+    if(!raw){msg($("#cfgMsg"),"Cole a configuração do Firebase.");return;}
+    var cfg;
+    try{
+      // tolerate JS-style config (unquoted keys) by extracting the object
+      var jsonish=raw.replace(/^[^\{]*/,"").replace(/;[^]*$/,"");
+      cfg=JSON.parse(jsonish);
+    }catch(e){
+      try{ cfg=(new Function("return ("+raw.replace(/^[^\{]*/,"").replace(/;[^]*$/,"")+")"))(); }
+      catch(e2){ msg($("#cfgMsg"),"Não consegui ler o JSON. Cole apenas o objeto de configuração.");return; }
+    }
+    if(!cfg||!cfg.apiKey){msg($("#cfgMsg"),"Faltando apiKey na configuração.");return;}
+    if(!cfg.databaseURL){msg($("#cfgMsg"),"Faltando databaseURL. Ative o Realtime Database e inclua a URL.");return;}
+    localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
+    msg($("#cfgMsg"),"","ok");
+    if(initFirebase(cfg)){show("auth");}
+  });
+
+  /* ---------- Auth screen ---------- */
+  var signUpMode=false;
+  function refreshAuthMode(){
+    $("#authTitle").textContent=signUpMode?"Criar conta":"Entrar";
+    $("#authSub").textContent=signUpMode?"Comece a criar seus quadros.":"Acesse seus quadros sincronizados.";
+    $("#authPrimary").textContent=signUpMode?"Criar conta":"Entrar";
+    $("#authToggle").innerHTML=signUpMode?"Já tem conta? <a id='toggleLink'>Entrar</a>":"Não tem conta? <a id='toggleLink'>Criar conta</a>";
+    $("#toggleLink").addEventListener("click",function(){signUpMode=!signUpMode;refreshAuthMode();});
+    msg($("#authMsg"),"");
+  }
+  $("#toggleLink").addEventListener("click",function(){signUpMode=!signUpMode;refreshAuthMode();});
+
+  $("#authPrimary").addEventListener("click",function(){
+    if(!auth){msg($("#authMsg"),"Firebase não conectado.");return;}
+    var e=$("#email").value.trim(),p=$("#password").value;
+    if(!e||!p){msg($("#authMsg"),"Informe e-mail e senha.");return;}
+    var fn=signUpMode?auth.createUserWithEmailAndPassword(e,p):auth.signInWithEmailAndPassword(e,p);
+    fn.catch(function(err){msg($("#authMsg"),traduz(err));});
+  });
+  $("#authAnon").addEventListener("click",function(){
+    if(!auth){msg($("#authMsg"),"Firebase não conectado.");return;}
+    auth.signInAnonymously().catch(function(err){msg($("#authMsg"),traduz(err));});
+  });
+  $("#resetCfg").addEventListener("click",function(){
+    localStorage.removeItem(CFG_KEY);location.reload();
+  });
+  function traduz(err){
+    var m={"auth/invalid-email":"E-mail inválido.","auth/user-not-found":"Usuário não encontrado.",
+      "auth/wrong-password":"Senha incorreta.","auth/email-already-in-use":"E-mail já cadastrado.",
+      "auth/weak-password":"Senha muito fraca (mín. 6).","auth/invalid-credential":"Credenciais inválidas.",
+      "auth/operation-not-allowed":"Ative este método de login no console do Firebase.",
+      "auth/admin-restricted-operation":"Ative o login Anônimo no console do Firebase."};
+    return m[err.code]||err.message;
+  }
+
+  function onAuth(u){
+    user=u;
+    if(u){
+      var label=u.isAnonymous?"Convidado":(u.email||"Usuário");
+      $("#userEmail").textContent=label;
+      $("#userAvatar").textContent=(u.isAnonymous?"G":(u.email||"?")[0]).toUpperCase();
+      show("projects");
+      watchProjects();
+    }else{
+      detachProjects();
+      show("auth");
+    }
+  }
+  $("#logoutBtn").addEventListener("click",function(){if(auth)auth.signOut();});
+
+  /* ---------- Projects ---------- */
+  var projRef=null,projGrid=$("#projGrid");
+  function userProjectsRef(){return db.ref("users/"+user.uid+"/projects");}
+  function detachProjects(){if(projRef){projRef.off();projRef=null;}}
+  function watchProjects(){
+    detachProjects();
+    projRef=userProjectsRef();
+    projRef.on("value",function(snap){
+      renderProjects(snap.val()||{});
+    });
+  }
+  function renderProjects(map){
+    // remove existing cards except the "new" button
+    Array.prototype.slice.call(projGrid.querySelectorAll(".proj-card:not(.new)")).forEach(function(n){n.remove();});
+    var ids=Object.keys(map).sort(function(a,b){return (map[b].createdAt||0)-(map[a].createdAt||0);});
+    $("#projEmpty").classList.toggle("hidden",ids.length>0);
+    var newBtn=$("#newProjBtn");
+    ids.forEach(function(id){
+      var p=map[id];
+      var card=document.createElement("div");
+      card.className="proj-card";
+      var d=p.createdAt?new Date(p.createdAt):null;
+      var when=d?d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"numeric"}):"";
+      card.innerHTML='<div class="proj-thumb"><div class="tag">\u25a4</div></div>'+
+        '<div class="proj-body"><p class="name"></p><div class="meta">Criado em '+when+'</div></div>'+
+        '<div class="card-actions"><button class="mini rename">Renomear</button>'+
+        '<button class="mini danger del">Excluir</button></div>';
+      card.querySelector(".name").textContent=p.name||"Sem título";
+      card.querySelector(".proj-thumb").addEventListener("click",function(){openBoard(id,p.name);});
+      card.querySelector(".proj-body").addEventListener("click",function(){openBoard(id,p.name);});
+      card.querySelector(".rename").addEventListener("click",function(ev){ev.stopPropagation();
+        var nn=prompt("Nome do quadro:",p.name||"");
+        if(nn!=null&&nn.trim())userProjectsRef().child(id).child("name").set(nn.trim());
+      });
+      card.querySelector(".del").addEventListener("click",function(ev){ev.stopPropagation();
+        if(confirm('Excluir "'+(p.name||"quadro")+'"? Isso apaga todo o conteúdo.'))
+          userProjectsRef().child(id).remove();
+      });
+      projGrid.insertBefore(card,newBtn.nextSibling);
+    });
+  }
+  $("#newProjBtn").addEventListener("click",function(){
+    var name=prompt("Nome do novo quadro:","Quadro "+new Date().toLocaleDateString("pt-BR"));
+    if(name==null)return;
+    name=name.trim()||"Sem título";
+    var ref=userProjectsRef().push({name:name,createdAt:Date.now()});
+    openBoard(ref.key,name);
+  });
+
+  /* ================= BOARD ================= */
+  var canvas=$("#board"),ctx=canvas.getContext("2d");
+  var DPR=Math.max(1,window.devicePixelRatio||1);
+  var view={scale:1,x:0,y:0};
+  var tool="pen",color="#2C2C2B",size=3;
+  var elements={},draft=null,currentPath=null;
+  var boardRef=null,curProjectId=null,myAdded=[];
+
+  var PALETTE=["#2C2C2B","#2783DE","#46A171","#D5803B","#E56458","#8E5BD9","#F5C542"];
+  var NOTE_COLORS={"#2C2C2B":"#FDECC8","#2783DE":"#E5F2FC","#46A171":"#E8F1EC","#D5803B":"#FBEBDE","#E56458":"#FCE9E7","#8E5BD9":"#F0E7FB","#F5C542":"#FBF3D0"};
+
+  // build swatches
+  var sw=$("#swatches");
+  PALETTE.forEach(function(c,i){
+    var b=document.createElement("div");
+    b.className="swatch"+(i===0?" active":"");b.style.background=c;b.dataset.color=c;
+    b.addEventListener("click",function(){color=c;
+      sw.querySelectorAll(".swatch").forEach(function(s){s.classList.remove("active");});
+      b.classList.add("active");});
+    sw.appendChild(b);
+  });
+  $("#sizeRange").addEventListener("input",function(){size=+this.value;});
+
+  // tool buttons
+  document.querySelectorAll("[data-tool]").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      tool=btn.dataset.tool;
+      document.querySelectorAll("[data-tool]").forEach(function(b){b.classList.remove("active");});
+      btn.classList.add("active");
+    });
+  });
+
+  function resize(){
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    canvas.width=w*DPR;canvas.height=h*DPR;redraw();
+  }
+  window.addEventListener("resize",function(){if(!screens.board.classList.contains("hidden"))resize();});
+
+  function openBoard(id,name){
+    curProjectId=id;
+    $("#boardTitle").textContent=name||"Quadro";
+    show("board");
+    view={scale:1,x:0,y:0};updateZoomLabel();
+    elements={};myAdded=[];draft=null;
+    resize();
+    if(boardRef){boardRef.off();}
+    boardRef=db.ref("users/"+user.uid+"/projects/"+id+"/elements");
+    setSync(false);
+    boardRef.on("child_added",function(s){elements[s.key]=s.val();redraw();setSync(true);});
+    boardRef.on("child_changed",function(s){elements[s.key]=s.val();redraw();});
+    boardRef.on("child_removed",function(s){delete elements[s.key];redraw();});
+    boardRef.once("value",function(){setSync(true);});
+    // keep name in sync in header if renamed
+    db.ref("users/"+user.uid+"/projects/"+id+"/name").on("value",function(s){
+      if(s.val())$("#boardTitle").textContent=s.val();
+    });
+  }
+  function setSync(on){var d=$("#syncDot");d.className="sync-dot "+(on?"on":"off");}
+
+  $("#backBtn").addEventListener("click",function(){
+    if(boardRef){boardRef.off();boardRef=null;}
+    show("projects");
+  });
+
+  /* ----- coordinate helpers ----- */
+  function toWorld(sx,sy){return{x:(sx-view.x)/view.scale,y:(sy-view.y)/view.scale};}
+  function evtPos(e){var r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+
+  /* ----- drawing ----- */
+  function redraw(){
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    ctx.clearRect(0,0,w,h);
+    // dotted grid
+    var step=24*view.scale;
+    if(step>8){
+      var ox=view.x%step,oy=view.y%step;
+      ctx.fillStyle="#E6E5E3";
+      for(var gx=ox;gx<w;gx+=step){for(var gy=oy;gy<h;gy+=step){ctx.beginPath();ctx.arc(gx,gy,1,0,6.28);ctx.fill();}}
+    }
+    ctx.setTransform(DPR*view.scale,0,0,DPR*view.scale,DPR*view.x,DPR*view.y);
+    for(var k in elements){drawEl(elements[k]);}
+    if(draft)drawEl(draft);
+  }
+  function drawEl(el){
+    if(!el)return;
+    ctx.lineJoin="round";ctx.lineCap="round";
+    if(el.type==="path"){
+      ctx.strokeStyle=el.color;ctx.lineWidth=el.size;
+      var pts=el.points||[];if(pts.length<2)return;
+      ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+      for(var i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+      ctx.stroke();
+    }else if(el.type==="rect"){
+      ctx.strokeStyle=el.color;ctx.lineWidth=el.size;
+      ctx.strokeRect(el.x,el.y,el.w,el.h);
+    }else if(el.type==="ellipse"){
+      ctx.strokeStyle=el.color;ctx.lineWidth=el.size;
+      ctx.beginPath();ctx.ellipse(el.x+el.w/2,el.y+el.h/2,Math.abs(el.w/2),Math.abs(el.h/2),0,0,6.2832);ctx.stroke();
+    }else if(el.type==="note"){
+      var w=el.w||170,h=el.h||150;
+      ctx.fillStyle=el.fill||"#FDECC8";
+      roundRect(el.x,el.y,w,h,10);ctx.fill();
+      ctx.fillStyle="#2C2C2B";ctx.font="15px "+bodyFont();
+      wrapText(el.text||"",el.x+14,el.y+26,w-28,20);
+    }else if(el.type==="text"){
+      ctx.fillStyle=el.color||"#2C2C2B";
+      ctx.font=(el.fs||22)+"px "+bodyFont();
+      wrapText(el.text||"",el.x,el.y+(el.fs||22),320,(el.fs||22)*1.3);
+    }
+  }
+  function bodyFont(){return '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';}
+  function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+    ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+  function wrapText(text,x,y,maxW,lh){
+    var words=(text+"").split(/\s+/),line="",yy=y;
+    for(var n=0;n<words.length;n++){
+      var test=line+words[n]+" ";
+      if(ctx.measureText(test).width>maxW&&n>0){ctx.fillText(line,x,yy);line=words[n]+" ";yy+=lh;}
+      else line=test;
+    }
+    ctx.fillText(line,x,yy);
+  }
+
+  /* ----- hit testing ----- */
+  function hitTest(p){
+    var keys=Object.keys(elements);
+    for(var i=keys.length-1;i>=0;i--){
+      var el=elements[keys[i]],k=keys[i];
+      if(el.type==="note"){var w=el.w||170,h=el.h||150;
+        if(p.x>=el.x&&p.x<=el.x+w&&p.y>=el.y&&p.y<=el.y+h)return k;}
+      else if(el.type==="text"){
+        if(p.x>=el.x-4&&p.x<=el.x+320&&p.y>=el.y-4&&p.y<=el.y+(el.fs||22)+8)return k;}
+      else if(el.type==="rect"||el.type==="ellipse"){
+        var x1=Math.min(el.x,el.x+el.w),x2=Math.max(el.x,el.x+el.w);
+        var y1=Math.min(el.y,el.y+el.h),y2=Math.max(el.y,el.y+el.h);
+        if(p.x>=x1-6&&p.x<=x2+6&&p.y>=y1-6&&p.y<=y2+6)return k;}
+      else if(el.type==="path"){
+        var pts=el.points||[];
+        for(var j=0;j<pts.length;j++){var dx=pts[j].x-p.x,dy=pts[j].y-p.y;
+          if(dx*dx+dy*dy<Math.max(64,(el.size*3)*(el.size*3)))return k;}}
+    }
+    return null;
+  }
+
+  /* ----- pointer interactions ----- */
+  var action=null; // {type, ...}
+  canvas.addEventListener("pointerdown",function(e){
+    canvas.setPointerCapture(e.pointerId);
+    var s=evtPos(e),p=toWorld(s.x,s.y);
+    if(tool==="hand"||e.button===1){action={type:"pan",sx:s.x,sy:s.y,ox:view.x,oy:view.y};return;}
+    if(tool==="pen"){currentPath={type:"path",color:color,size:size,points:[p]};draft=currentPath;return;}
+    if(tool==="rect"||tool==="ellipse"){draft={type:tool,color:color,size:size,x:p.x,y:p.y,w:0,h:0};action={type:"shape",sx:p.x,sy:p.y};return;}
+    if(tool==="note"){
+      var t=prompt("Texto da nota:","");if(t==null)return;
+      pushEl({type:"note",x:p.x-85,y:p.y-75,w:170,h:150,fill:NOTE_COLORS[color]||"#FDECC8",text:t});return;
+    }
+    if(tool==="text"){
+      var tx=prompt("Texto:","");if(tx==null||!tx.trim())return;
+      pushEl({type:"text",x:p.x,y:p.y,color:color,fs:22,text:tx});return;
+    }
+    if(tool==="eraser"){var hk=hitTest(p);if(hk)boardRef.child(hk).remove();return;}
+    if(tool==="select"){
+      var key=hitTest(p);
+      if(key){var el=elements[key];
+        action={type:"move",key:key,startX:p.x,startY:p.y,orig:JSON.parse(JSON.stringify(el))};}
+      else action={type:"pan",sx:s.x,sy:s.y,ox:view.x,oy:view.y};
+      return;
+    }
+  });
+  canvas.addEventListener("pointermove",function(e){
+    var s=evtPos(e),p=toWorld(s.x,s.y);
+    if(currentPath){currentPath.points.push(p);redraw();return;}
+    if(!action)return;
+    if(action.type==="pan"){view.x=action.ox+(s.x-action.sx);view.y=action.oy+(s.y-action.sy);redraw();}
+    else if(action.type==="shape"){draft.w=p.x-action.sx;draft.h=p.y-action.sy;redraw();}
+    else if(action.type==="move"){
+      var el=elements[action.key];if(!el)return;
+      var dx=p.x-action.startX,dy=p.y-action.startY;
+      el.x=action.orig.x+dx;el.y=action.orig.y+dy;redraw();
+    }
+  });
+  canvas.addEventListener("pointerup",function(e){
+    if(currentPath){if(currentPath.points.length>1)pushEl(currentPath);currentPath=null;draft=null;redraw();}
+    else if(action&&action.type==="shape"){
+      if(Math.abs(draft.w)>3||Math.abs(draft.h)>3)pushEl(draft);
+      draft=null;action=null;redraw();
+    }
+    else if(action&&action.type==="move"){
+      var el=elements[action.key];
+      if(el)boardRef.child(action.key).update({x:el.x,y:el.y});
+      action=null;
+    }
+    else action=null;
+  });
+  // double click to edit note/text
+  canvas.addEventListener("dblclick",function(e){
+    var s=evtPos(e),p=toWorld(s.x,s.y),key=hitTest(p);
+    if(!key)return;var el=elements[key];
+    if(el.type==="note"||el.type==="text"){
+      var nt=prompt("Editar texto:",el.text||"");
+      if(nt!=null)boardRef.child(key).update({text:nt});
+    }
+  });
+  // wheel: zoom (ctrl) or pan
+  canvas.addEventListener("wheel",function(e){
+    e.preventDefault();
+    if(e.ctrlKey||e.metaKey){
+      var s=evtPos(e),before=toWorld(s.x,s.y);
+      var f=Math.exp(-e.deltaY*0.0015);
+      view.scale=Math.min(4,Math.max(0.2,view.scale*f));
+      var after=toWorld(s.x,s.y);
+      view.x+=(after.x-before.x)*view.scale;view.y+=(after.y-before.y)*view.scale;
+      updateZoomLabel();
+    }else{view.x-=e.deltaX;view.y-=e.deltaY;}
+    redraw();
+  },{passive:false});
+
+  function pushEl(el){
+    var ref=boardRef.push(el);
+    elements[ref.key]=el;myAdded.push(ref.key);redraw();
+  }
+
+  /* ----- toolbar buttons ----- */
+  $("#undoBtn").addEventListener("click",function(){
+    var k=myAdded.pop();if(k)boardRef.child(k).remove();
+  });
+  $("#clearBtn").addEventListener("click",function(){
+    if(confirm("Limpar todo o quadro?"))boardRef.remove();
+  });
+  function updateZoomLabel(){$("#zoomLabel").textContent=Math.round(view.scale*100)+"%";}
+  $("#zoomIn").addEventListener("click",function(){view.scale=Math.min(4,view.scale*1.2);updateZoomLabel();redraw();});
+  $("#zoomOut").addEventListener("click",function(){view.scale=Math.max(0.2,view.scale/1.2);updateZoomLabel();redraw();});
+  $("#exportBtn").addEventListener("click",function(){
+    // render on a white background export
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    var ex=document.createElement("canvas");ex.width=w;ex.height=h;
+    var ec=ex.getContext("2d");ec.fillStyle="#fff";ec.fillRect(0,0,w,h);
+    ec.drawImage(canvas,0,0,w,h);
+    var a=document.createElement("a");a.download=($("#boardTitle").textContent||"quadro")+".png";
+    a.href=ex.toDataURL("image/png");a.click();
+  });
+
+  /* ---------- Boot ---------- */
+  refreshAuthMode();
+  var saved=localStorage.getItem(CFG_KEY);
+  if(saved){
+    try{var cfg=JSON.parse(saved);
+      if(initFirebase(cfg)){show("auth");}else{show("config");$("#cfgInput").value=saved;}
+    }catch(e){show("config");}
+  }else{show("config");}
+})();
+</script>
+</body>
+</html>
